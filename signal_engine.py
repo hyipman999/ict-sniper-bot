@@ -38,8 +38,10 @@ Règles du trade :
 - SL = derrière le dernier point structurel significatif + petit buffer.
   XAUUSD : SL entre 8 et 20 points de distance.
   BTCUSD : SL entre 500 et 1500 points de distance.
-- TP = prochain niveau de liquidité logique.
-- RR obligatoirement entre 1:1.8 et 1:4.
+- TP = prochain niveau de liquidité logique, ou projection structurelle.
+  XAUUSD : TP entre 15 et 50 points de distance.
+  BTCUSD : TP entre 1000 et 4000 points de distance.
+- RR obligatoirement entre 1:2 et 1:5.
 - Lot = (capital × 0.10) / (|Entry − SL| × contract_size), arrondi vers le bas à 0.01.
 
 Réponds UNIQUEMENT en JSON valide, sans aucun texte avant ou après :
