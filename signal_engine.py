@@ -7,7 +7,11 @@ import math
 import re
 import logging
 import anthropic
-from config import ANTHROPIC_API_KEY, ANTHROPIC_MODEL, INSTRUMENTS, RISK_PERCENT
+from config import ANTHROPIC_API_KEY, ANTHROPIC_MODEL, INSTRUMENTS
+
+# Risk parameters
+SL_RISK_PERCENT = 0.50   # SL hit = lose 50% of capital
+TP_GAIN_PERCENT = 0.05   # TP hit = gain 5% of capital
 
 logger = logging.getLogger("ict-sniper.signal")
 
@@ -36,28 +40,20 @@ Règles du trade :
 - Entry = prix actuel (obligatoire, ne pas modifier).
 - HTF Bias = bullish par défaut → LONG. SHORT uniquement si le biais est clairement bearish.
 - SL = derrière le dernier point structurel significatif + petit buffer.
-  XAUUSD : SL entre 8 et 20 points de distance.
-  BTCUSD : SL entre 500 et 1500 points de distance.
-- TP = prochain niveau de liquidité logique, ou projection structurelle.
-  XAUUSD : TP entre 15 et 50 points de distance.
-  BTCUSD : TP entre 1000 et 4000 points de distance.
-- RR obligatoirement entre 1:2 et 1:5.
-- Lot = (capital × 0.10) / (|Entry − SL| × contract_size), arrondi vers le bas à 0.01.
+  Le SL doit être assez large pour que le trade ait le temps de vivre
+  (la personne doit avoir le temps de copier le trade sans que le SL soit touché),
+  mais pas excessivement large non plus.
+  XAUUSD : SL entre 10 et 25 points de distance.
+  BTCUSD : SL entre 500 et 2000 points de distance.
+- NE PAS calculer le TP, le lot, ni le RR. Le serveur les calculera.
+- Donne uniquement direction, entry, sl et analysis.
 
 Réponds UNIQUEMENT en JSON valide, sans aucun texte avant ou après :
 {
   "direction": "LONG",
   "entry": 3596.84,
-  "sl": 3592.80,
-  "tp": 3604.50,
-  "sl_distance": 4.04,
-  "tp_distance": 7.66,
-  "rr": 1.90,
-  "lot": 0.56,
-  "risk_amount": 230,
-  "potential_profit": 428.96,
-  "potential_loss": 226.24,
-  "analysis": "BOS bullish confirmé, entry en discount sous EQ, TP sur BSL 3604.50"
+  "sl": 3582.50,
+  "analysis": "BOS bullish confirmé, entry en discount sous EQ, SL sous dernier LL structurel"
 }"""
 
 
@@ -72,12 +68,10 @@ def _format_candles(candles: list[dict]) -> str:
 def _extract_json(text: str) -> dict:
     """Extract JSON from Claude's response, handling markdown wrapping."""
     text = text.strip()
-    # Remove ```json ... ``` wrapping
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*\n?", "", text)
         text = re.sub(r"\n?```\s*$", "", text)
         text = text.strip()
-    # Try to find JSON object in text
     match = re.search(r"\{[\s\S]*\}", text)
     if match:
         return json.loads(match.group())
@@ -100,14 +94,15 @@ async def generate_signal(
         f"Instrument: {symbol} ({instrument['name']})\n"
         f"Prix actuel (= Entry): {price}\n"
         f"Capital: ${capital:.2f}\n"
-        f"Risque: {RISK_PERCENT*100:.0f}% = ${capital * RISK_PERCENT:.2f}\n"
         f"Contract size: {instrument['contract_size']}\n"
         f"Session High: {market_data['session_high']}\n"
         f"Session Low: {market_data['session_low']}\n"
         f"EQ (50%): {market_data['eq_level']}\n\n"
         f"=== 60 dernières bougies M1 ===\n"
         f"{candles_text}\n\n"
-        f"Analyse ces bougies selon les 4 piliers ICT et génère un signal."
+        f"Analyse ces bougies selon les 4 piliers ICT. "
+        f"Donne uniquement direction, entry, sl et analysis. "
+        f"Le serveur calculera TP, lot et RR."
     )
 
     try:
@@ -120,7 +115,6 @@ async def generate_signal(
             thinking={"type": "disabled"},
         )
 
-        # Find the TextBlock (skip ThinkingBlock if present)
         raw = None
         for block in response.content:
             if hasattr(block, 'text'):
@@ -131,32 +125,38 @@ async def generate_signal(
             return None
         signal = _extract_json(raw)
 
-        # Force entry = current price
         signal["entry"] = price
         signal["symbol"] = symbol
         signal["capital"] = capital
 
-        # Recalculate everything server-side for safety
         sl_dist = abs(signal["entry"] - signal["sl"])
-        tp_dist = abs(signal["tp"] - signal["entry"])
+        cs = instrument["contract_size"]
 
         if sl_dist <= 0:
             logger.warning(f"Invalid SL distance: {sl_dist}")
             return None
 
-        # Floor lot to 0.01
-        raw_lot = (capital * RISK_PERCENT) / (sl_dist * instrument["contract_size"])
+        raw_lot = (capital * SL_RISK_PERCENT) / (sl_dist * cs)
         signal["lot"] = math.floor(raw_lot * 100) / 100
 
         if signal["lot"] <= 0:
             logger.warning(f"Lot too small: {raw_lot}")
             return None
 
+        tp_dist = (capital * TP_GAIN_PERCENT) / (signal["lot"] * cs)
+        tp_dist = round(tp_dist, instrument.get("decimals", 2))
+
+        direction = signal.get("direction", "LONG").upper()
+        if direction == "LONG":
+            signal["tp"] = round(signal["entry"] + tp_dist, instrument.get("decimals", 2))
+        else:
+            signal["tp"] = round(signal["entry"] - tp_dist, instrument.get("decimals", 2))
+
         signal["sl_distance"] = round(sl_dist, 2)
         signal["tp_distance"] = round(tp_dist, 2)
-        signal["rr"] = round(tp_dist / sl_dist, 2)
-        signal["potential_loss"] = round(signal["lot"] * sl_dist * instrument["contract_size"], 2)
-        signal["potential_profit"] = round(signal["lot"] * tp_dist * instrument["contract_size"], 2)
+        signal["rr"] = round(tp_dist / sl_dist, 2) if sl_dist > 0 else 0
+        signal["potential_loss"] = round(signal["lot"] * sl_dist * cs, 2)
+        signal["potential_profit"] = round(signal["lot"] * tp_dist * cs, 2)
         signal["capital_after_tp"] = round(capital + signal["potential_profit"], 2)
         signal["capital_after_sl"] = round(capital - signal["potential_loss"], 2)
 
@@ -170,8 +170,8 @@ async def generate_signal(
         logger.error(f"JSON parse error: {e}")
         return None
     except anthropic.APIError as e:
-        logger.error(f"Anthropic API error: {e}")
+        logger.error(f"Anthropic API error ({type(e).__name__}): status={getattr(e, 'status_code', '?')} msg={e}")
         return None
     except Exception as e:
-        logger.error(f"Signal generation error: {e}", exc_info=True)
+        logger.error(f"Signal generation error ({type(e).__name__}): {e}", exc_info=True)
         return None
