@@ -480,6 +480,7 @@ def main():
         entry_points=[CommandHandler("start", cmd_start)],
         states={
             AWAITING_LICENSE: [
+                CallbackQueryHandler(handle_lang_choice, pattern=r"^lang:"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, handle_license)
             ],
         },
