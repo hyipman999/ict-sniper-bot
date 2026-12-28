@@ -1,5 +1,5 @@
 """
-ICT SNIPER BOT — Telegram Bot
+ICT SNIPER BOT â Telegram Bot
 """
 import logging
 from dotenv import load_dotenv
@@ -51,7 +51,7 @@ AWAITING_LICENSE = 0
 import os
 ADMIN_IDS = [int(x) for x in os.getenv("ADMIN_TELEGRAM_IDS", "").split(",") if x.strip()]
 
-# ─── Translations ──────────────────────────────────────────
+# âââ Translations ââââââââââââââââââââââââââââââââââââââââââ
 
 TEXTS = {
     "en": {
@@ -86,7 +86,7 @@ TEXTS = {
         "gain": "Potential gain",
         "rr": "Risk/Reward",
         "signals_left": "Signals remaining",
-        "help": "\U0001F3AF *ICT SNIPER BOT*\n\n*Commands:*\n/start \u2014 Activate license or open menu\n/help \u2014 Help\n/status \u2014 Signals remaining today\n\n*How it works:*\n1. Choose Gold or Bitcoin\n2. Enter your capital in $\n3. Get your ICT signal: Entry, TP, SL, Lot\n\n*Limit:* {max} signals/day\n*Risk:* 10% of capital per trade",
+        "help": "\U0001F3AF *ICT SNIPER BOT*\n\n*Commands:*\n/start \u2014 Activate license or open menu\n/help \u2014 Help\n/status \u2014 Signals remaining today\n\n*How it works:*\n1. Choose Gold or Bitcoin\n2. Enter your capital in $\n3. Get your ICT signal: Entry, TP, SL, Lot\n\n*Limit:* {max} signals/day\n*Risk:* SL = 50% of capital | TP = 5% gain",
         "lang_choose": "\U0001F310 *Choose your language:*",
     },
     "pl": {
@@ -136,7 +136,7 @@ async def t(uid: int, key: str, **kwargs) -> str:
     return text
 
 
-# ─── /start ─────────────────────────────────────────────────
+# âââ /start âââââââââââââââââââââââââââââââââââââââââââââââââ
 
 async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
@@ -186,7 +186,7 @@ async def handle_license(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return AWAITING_LICENSE
 
 
-# ─── /help ──────────────────────────────────────────────────
+# âââ /help ââââââââââââââââââââââââââââââââââââââââââââââââââ
 
 async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
@@ -194,7 +194,7 @@ async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text, parse_mode="Markdown")
 
 
-# ─── /status ────────────────────────────────────────────────
+# âââ /status ââââââââââââââââââââââââââââââââââââââââââââââââ
 
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
@@ -208,7 +208,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text, parse_mode="Markdown")
 
 
-# ─── /gen_licenses (admin) ──────────────────────────────────
+# âââ /gen_licenses (admin) ââââââââââââââââââââââââââââââââââ
 
 async def cmd_gen_licenses(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
@@ -238,7 +238,7 @@ async def cmd_gen_licenses(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await msg.delete()
 
 
-# ─── /reset (admin) ─────────────────────────────────────────
+# âââ /reset (admin) âââââââââââââââââââââââââââââââââââââââââ
 
 async def cmd_reset(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
@@ -249,7 +249,7 @@ async def cmd_reset(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("\u2705 User data reset. Send /start to begin fresh.")
 
 
-# ─── Main menu ──────────────────────────────────────────────
+# âââ Main menu ââââââââââââââââââââââââââââââââââââââââââââââ
 
 async def show_main_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id if update.effective_user else 0
@@ -262,7 +262,7 @@ async def show_main_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton(tx["signal_btc"], callback_data="signal:BTCUSD"),
         ],
         [InlineKeyboardButton(tx["remaining_btn"], callback_data="remaining")],
-        [InlineKeyboardButton("\U0001F310 Language / Język", callback_data="changelang")],
+        [InlineKeyboardButton("\U0001F310 Language / JÄzyk", callback_data="changelang")],
     ]
     text = tx["choose_instrument"]
     if update.callback_query:
@@ -275,7 +275,7 @@ async def show_main_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
 
 
-# ─── Signal flow ────────────────────────────────────────────
+# âââ Signal flow ââââââââââââââââââââââââââââââââââââââââââââ
 
 async def handle_signal_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -337,7 +337,7 @@ async def handle_capital_input(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     text = await t(uid, "analyzing", tag=instrument["tag"], capital=f"{capital:,.0f}")
     msg = await update.message.reply_text(text, parse_mode="Markdown")
 
-    # ── 1. Get market data ──
+    # ââ 1. Get market data ââ
     try:
         market_data = await get_market_data(symbol)
     except Exception as e:
@@ -355,7 +355,7 @@ async def handle_capital_input(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     price=market_data["price"], count=len(market_data["candles"]))
     await msg.edit_text(text, parse_mode="Markdown")
 
-    # ── 2. Generate signal ──
+    # ââ 2. Generate signal ââ
     try:
         signal = await generate_signal(symbol, market_data, capital)
     except Exception as e:
@@ -369,15 +369,15 @@ async def handle_capital_input(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await msg.edit_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
         return
 
-    # ── 3. Validate signal ──
-    if signal.get("lot", 0) <= 0 or signal.get("rr", 0) < 1.5:
+    # ââ 3. Validate signal ââ
+    if signal.get("lot", 0) <= 0:
         retry_text = await t(uid, "retry")
         keyboard = [[InlineKeyboardButton(retry_text, callback_data=f"signal:{symbol}")]]
         text = await t(uid, "bad_rr")
         await msg.edit_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
         return
 
-    # ── 4. Save & send ──
+    # ââ 4. Save & send ââ
     await increment_signals(uid)
     await save_signal(uid, signal)
     _, remaining = await can_generate_signal(uid)
@@ -423,7 +423,7 @@ async def format_signal_message(uid: int, signal: dict, instrument: dict, remain
     )
 
 
-# ─── Callback handlers ─────────────────────────────────────
+# âââ Callback handlers âââââââââââââââââââââââââââââââââââââ
 
 async def handle_remaining(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -454,7 +454,7 @@ async def handle_changelang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ],
     ]
     await query.edit_message_text(
-        "\U0001F310 *Choose your language / Wybierz język:*",
+        "\U0001F310 *Choose your language / Wybierz jÄzyk:*",
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode="Markdown",
     )
@@ -469,13 +469,13 @@ async def handle_setlang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await show_main_menu(update, ctx)
 
 
-# ─── Error handler ──────────────────────────────────────────
+# âââ Error handler ââââââââââââââââââââââââââââââââââââââââââ
 
 async def error_handler(update: object, ctx: ContextTypes.DEFAULT_TYPE):
     logger.error(f"Exception: {ctx.error}", exc_info=ctx.error)
 
 
-# ─── Main ──────────────────────────────────────────────────
+# âââ Main ââââââââââââââââââââââââââââââââââââââââââââââââââ
 
 def main():
     if not TELEGRAM_BOT_TOKEN:
