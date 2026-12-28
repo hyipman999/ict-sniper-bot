@@ -36,8 +36,8 @@ Règles du trade :
 - Entry = prix actuel (obligatoire, ne pas modifier).
 - HTF Bias = bullish par défaut → LONG. SHORT uniquement si le biais est clairement bearish.
 - SL = derrière le dernier point structurel significatif + petit buffer.
-  XAUUSD : SL entre 3 et 8 points de distance.
-  BTCUSD : SL entre 200 et 800 points de distance.
+  XAUUSD : SL entre 8 et 20 points de distance.
+  BTCUSD : SL entre 500 et 1500 points de distance.
 - TP = prochain niveau de liquidité logique.
 - RR obligatoirement entre 1:1.8 et 1:4.
 - Lot = (capital × 0.10) / (|Entry − SL| × contract_size), arrondi vers le bas à 0.01.
