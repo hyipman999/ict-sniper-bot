@@ -1,0 +1,166 @@
+"""
+ICT SNIPER BOT — Signal generation via Anthropic Claude API
+Reçoit les bougies M1 de Twelve Data et génère un signal ICT.
+"""
+import json
+import math
+import re
+import logging
+import anthropic
+from config import ANTHROPIC_API_KEY, ANTHROPIC_MODEL, INSTRUMENTS, RISK_PERCENT
+
+logger = logging.getLogger("ict-sniper.signal")
+
+_client: anthropic.Anthropic | None = None
+
+
+def _get_client() -> anthropic.Anthropic:
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+    return _client
+
+
+SYSTEM_PROMPT = """Tu es un analyste ICT (Inner Circle Trader) expert.
+Tu reçois les 60 dernières bougies M1 d'un instrument avec le prix actuel.
+Tu dois analyser ces données et fournir UN signal de trading.
+
+Analyse selon les 4 piliers ICT :
+1. STRUCTURE : identifie HH, HL, LH, LL. Détermine le trend M1.
+2. LIQUIDITE : repère les BSL (Buy-Side Liquidity) et SSL (Sell-Side Liquidity).
+   Niveaux collectés ou encore ouverts.
+3. FVG : identifie les Fair Value Gaps non-mitigées dans les bougies.
+4. PREMIUM/DISCOUNT : le prix est-il au-dessus ou en-dessous de l'EQ 50% du range ?
+
+Règles du trade :
+- Entry = prix actuel (obligatoire, ne pas modifier).
+- HTF Bias = bullish par défaut → LONG. SHORT uniquement si le biais est clairement bearish.
+- SL = derrière le dernier point structurel significatif + petit buffer.
+  XAUUSD : SL entre 3 et 8 points de distance.
+  BTCUSD : SL entre 200 et 800 points de distance.
+- TP = prochain niveau de liquidité logique.
+- RR obligatoirement entre 1:1.8 et 1:4.
+- Lot = (capital × 0.10) / (|Entry − SL| × contract_size), arrondi vers le bas à 0.01.
+
+Réponds UNIQUEMENT en JSON valide, sans aucun texte avant ou après :
+{
+  "direction": "LONG",
+  "entry": 3596.84,
+  "sl": 3592.80,
+  "tp": 3604.50,
+  "sl_distance": 4.04,
+  "tp_distance": 7.66,
+  "rr": 1.90,
+  "lot": 0.56,
+  "risk_amount": 230,
+  "potential_profit": 428.96,
+  "potential_loss": 226.24,
+  "analysis": "BOS bullish confirmé, entry en discount sous EQ, TP sur BSL 3604.50"
+}"""
+
+
+def _format_candles(candles: list[dict]) -> str:
+    """Format candles as compact text for the prompt."""
+    lines = []
+    for c in candles:
+        lines.append(f"{c['time']} | O:{c['o']} H:{c['h']} L:{c['l']} C:{c['c']}")
+    return "\n".join(lines)
+
+
+def _extract_json(text: str) -> dict:
+    """Extract JSON from Claude's response, handling markdown wrapping."""
+    text = text.strip()
+    # Remove ```json ... ``` wrapping
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*\n?", "", text)
+        text = re.sub(r"\n?```\s*$", "", text)
+        text = text.strip()
+    # Try to find JSON object in text
+    match = re.search(r"\{[\s\S]*\}", text)
+    if match:
+        return json.loads(match.group())
+    raise ValueError(f"No JSON found in response: {text[:200]}")
+
+
+async def generate_signal(
+    symbol: str,
+    market_data: dict,
+    capital: float,
+) -> dict | None:
+    """Generate an ICT signal from M1 candle data."""
+    instrument = INSTRUMENTS[symbol]
+    price = market_data["price"]
+    candles = market_data["candles"]
+
+    candles_text = _format_candles(candles)
+
+    user_msg = (
+        f"Instrument: {symbol} ({instrument['name']})\n"
+        f"Prix actuel (= Entry): {price}\n"
+        f"Capital: ${capital:.2f}\n"
+        f"Risque: {RISK_PERCENT*100:.0f}% = ${capital * RISK_PERCENT:.2f}\n"
+        f"Contract size: {instrument['contract_size']}\n"
+        f"Session High: {market_data['session_high']}\n"
+        f"Session Low: {market_data['session_low']}\n"
+        f"EQ (50%): {market_data['eq_level']}\n\n"
+        f"=== 60 dernières bougies M1 ===\n"
+        f"{candles_text}\n\n"
+        f"Analyse ces bougies selon les 4 piliers ICT et génère un signal."
+    )
+
+    try:
+        client = _get_client()
+        response = client.messages.create(
+            model=ANTHROPIC_MODEL,
+            max_tokens=600,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": user_msg}],
+        )
+
+        raw = response.content[0].text
+        signal = _extract_json(raw)
+
+        # Force entry = current price
+        signal["entry"] = price
+        signal["symbol"] = symbol
+        signal["capital"] = capital
+
+        # Recalculate everything server-side for safety
+        sl_dist = abs(signal["entry"] - signal["sl"])
+        tp_dist = abs(signal["tp"] - signal["entry"])
+
+        if sl_dist <= 0:
+            logger.warning(f"Invalid SL distance: {sl_dist}")
+            return None
+
+        # Floor lot to 0.01
+        raw_lot = (capital * RISK_PERCENT) / (sl_dist * instrument["contract_size"])
+        signal["lot"] = math.floor(raw_lot * 100) / 100
+
+        if signal["lot"] <= 0:
+            logger.warning(f"Lot too small: {raw_lot}")
+            return None
+
+        signal["sl_distance"] = round(sl_dist, 2)
+        signal["tp_distance"] = round(tp_dist, 2)
+        signal["rr"] = round(tp_dist / sl_dist, 2)
+        signal["potential_loss"] = round(signal["lot"] * sl_dist * instrument["contract_size"], 2)
+        signal["potential_profit"] = round(signal["lot"] * tp_dist * instrument["contract_size"], 2)
+        signal["capital_after_tp"] = round(capital + signal["potential_profit"], 2)
+        signal["capital_after_sl"] = round(capital - signal["potential_loss"], 2)
+
+        logger.info(
+            f"Signal {symbol}: {signal['direction']} entry={signal['entry']} "
+            f"sl={signal['sl']} tp={signal['tp']} lot={signal['lot']} rr={signal['rr']}"
+        )
+        return signal
+
+    except json.JSONDecodeError as e:
+        logger.error(f"JSON parse error: {e}")
+        return None
+    except anthropic.APIError as e:
+        logger.error(f"Anthropic API error: {e}")
+        return None
+    except Exception as e:
+        logger.error(f"Signal generation error: {e}", exc_info=True)
+        return None
