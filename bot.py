@@ -33,6 +33,7 @@ from db import (
     save_signal,
     set_language,
     get_language,
+    reset_user,
 )
 from prices import get_market_data
 from signal_engine import generate_signal
@@ -235,6 +236,17 @@ async def cmd_gen_licenses(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         caption=f"\u2705 {len(keys)} licenses generated",
     )
     await msg.delete()
+
+
+# ─── /reset (admin) ─────────────────────────────────────────
+
+async def cmd_reset(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if ADMIN_IDS and uid not in ADMIN_IDS:
+        await update.message.reply_text("\u274C Admins only.")
+        return
+    await reset_user(uid)
+    await update.message.reply_text("\u2705 User data reset. Send /start to begin fresh.")
 
 
 # ─── Main menu ──────────────────────────────────────────────
@@ -481,7 +493,7 @@ def main():
         states={
             AWAITING_LICENSE: [
                 CallbackQueryHandler(handle_lang_choice, pattern=r"^lang:"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_license)
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_license),
             ],
         },
         fallbacks=[CommandHandler("start", cmd_start)],
@@ -492,11 +504,14 @@ def main():
     app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("gen_licenses", cmd_gen_licenses))
+    app.add_handler(CommandHandler("reset", cmd_reset))
 
     # Callbacks
     app.add_handler(CallbackQueryHandler(handle_lang_choice, pattern=r"^lang:"))
     app.add_handler(CallbackQueryHandler(handle_signal_button, pattern=r"^signal:"))
     app.add_handler(CallbackQueryHandler(handle_remaining, pattern=r"^remaining$"))
+    app.add_handler(CallbackQueryHandler(handle_changelang, pattern=r"^changelang$"))
+    app.add_handler(CallbackQueryHandler(handle_setlang, pattern=r"^setlang:"))
     app.add_handler(CallbackQueryHandler(handle_menu, pattern=r"^menu$"))
 
     # Capital text input (catch-all for text)
