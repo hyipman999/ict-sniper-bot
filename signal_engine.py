@@ -112,9 +112,10 @@ async def generate_signal(
         client = _get_client()
         response = client.messages.create(
             model=ANTHROPIC_MODEL,
-            max_tokens=600,
+            max_tokens=4096,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": user_msg}],
+            thinking={"type": "disabled"},
         )
 
         # Find the TextBlock (skip ThinkingBlock if present)
