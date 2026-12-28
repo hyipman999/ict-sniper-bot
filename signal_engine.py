@@ -117,7 +117,15 @@ async def generate_signal(
             messages=[{"role": "user", "content": user_msg}],
         )
 
-        raw = response.content[0].text
+        # Find the TextBlock (skip ThinkingBlock if present)
+        raw = None
+        for block in response.content:
+            if hasattr(block, 'text'):
+                raw = block.text
+                break
+        if raw is None:
+            logger.error(f"No text block in response: {[type(b).__name__ for b in response.content]}")
+            return None
         signal = _extract_json(raw)
 
         # Force entry = current price
