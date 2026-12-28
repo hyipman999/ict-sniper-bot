@@ -250,6 +250,7 @@ async def show_main_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton(tx["signal_btc"], callback_data="signal:BTCUSD"),
         ],
         [InlineKeyboardButton(tx["remaining_btn"], callback_data="remaining")],
+        [InlineKeyboardButton("\U0001F310 Language / Język", callback_data="changelang")],
     ]
     text = tx["choose_instrument"]
     if update.callback_query:
@@ -428,6 +429,31 @@ async def handle_remaining(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def handle_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
+    await show_main_menu(update, ctx)
+
+
+async def handle_changelang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    keyboard = [
+        [
+            InlineKeyboardButton("\U0001F1EC\U0001F1E7 English", callback_data="setlang:en"),
+            InlineKeyboardButton("\U0001F1F5\U0001F1F1 Polski", callback_data="setlang:pl"),
+        ],
+    ]
+    await query.edit_message_text(
+        "\U0001F310 *Choose your language / Wybierz język:*",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode="Markdown",
+    )
+
+
+async def handle_setlang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    uid = query.from_user.id
+    lang = query.data.split(":")[1]
+    await set_language(uid, lang)
     await show_main_menu(update, ctx)
 
 
