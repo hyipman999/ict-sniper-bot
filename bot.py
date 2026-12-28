@@ -328,11 +328,10 @@ def format_signal_message(signal: dict, instrument: dict, remaining: int) -> str
         f"\u2705 *TP :*       `{signal['tp']}`\n"
         f"\u274C *SL :*       `{signal['sl']}`\n"
         f"\U0001F4E6 *Lot :*      `{signal['lot']}`\n\n"
-        f"\u2500" * 20 + "\n"
+        f"{'─' * 25}\n"
         f"\U0001F4B0 *Gain :*   `+${signal['potential_profit']:,.2f}`\n"
         f"\U0001F4B8 *Perte :*  `-${signal['potential_loss']:,.2f}`\n"
         f"\U0001F4CA *RR :*     `1 : {signal['rr']:.2f}`\n\n"
-        f"\U0001F4AC _{signal.get('analysis', '')}_\n\n"
         f"Signaux restants : *{remaining}*"
     )
 
